@@ -52,11 +52,16 @@
 O push na `main` já publica: a Cloudflare (Workers Builds) faz o build e o deploy sozinha em poucos minutos.
 Para conferir, veja Workers & Pages → acarajazz → Deployments, ou o check "Workers Builds: acarajazz" no commit, no GitHub.
 
-Se o push não disparar o build (já aconteceu uma vez), publique por aqui:
+**Migrações do banco vão junto com o deploy.** As migrações novas de `db/migrations/` são aplicadas no banco
+de produção antes de publicar o código; as que já rodaram são puladas. Para isso, o Workers Builds usa:
+- Comando de build: `npm run build`
+- Comando de deploy: `npm run deploy:ci` (configurado em Workers & Pages → acarajazz → Settings → Build)
+
+Se o push não disparar o build (já aconteceu uma vez), publique por aqui (também aplica as migrações):
 ```bash
 npm run deploy
 ```
-Se houver migração nova no banco, rodar `npm run db:migrate:remoto` antes.
+Migrações só acrescentam (tabelas e colunas novas): o código publicado antes delas continua funcionando.
 ⚠️ **Não rodar `db:seed:remoto` de novo** depois que a equipe editar o cardápio pelo `/admin`: ele recria o cardápio do zero.
 
 ### Enquanto estiver no endereço provisório

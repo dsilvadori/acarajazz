@@ -12,7 +12,8 @@
     "db:seed": "wrangler d1 execute acarajazz --local --file=db/seed.sql",
     "db:reset": "rm -rf .wrangler/state/v3/d1 && npm run db:migrate && npm run db:seed",
     "cf-typegen": "wrangler types",
-    "deploy": "astro build && wrangler deploy",
+    "deploy": "astro build && npm run db:migrate:remoto && wrangler deploy",
+    "deploy:ci": "npm run db:migrate:remoto && wrangler deploy",
     "db:migrate:remoto": "wrangler d1 migrations apply acarajazz --remote",
     "db:seed:remoto": "wrangler d1 execute acarajazz --remote --file=db/seed.sql"
   },
