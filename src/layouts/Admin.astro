@@ -8,6 +8,7 @@ const { titulo } = Astro.props;
 const atual = Astro.url.pathname;
 const menu = [
   { href: '/admin', texto: 'Resumo' },
+  { href: '/admin/encomendas', base: '/admin/encomendas', texto: 'Encomendas' },
   { href: '/admin/contatos?tipo=evento', base: '/admin/contatos', tipo: 'evento', texto: 'Eventos' },
   { href: '/admin/contatos?tipo=curso', base: '/admin/contatos', tipo: 'curso', texto: 'Curso' },
   { href: '/admin/cardapio', texto: 'Cardápio' },
@@ -16,7 +17,7 @@ const menu = [
 ];
 const tipoAtual = Astro.url.searchParams.get('tipo');
 const ativo = (m: (typeof menu)[number]) =>
-  m.base ? atual.startsWith(m.base) && (tipoAtual === m.tipo || (!tipoAtual && m.tipo === 'evento' && atual === m.base)) : atual === m.href;
+  m.base === '/admin/encomendas' ? atual.startsWith(m.base) : m.base ? atual.startsWith(m.base) && (tipoAtual === m.tipo || (!tipoAtual && m.tipo === 'evento' && atual === m.base)) : atual === m.href;
 ---
 
 <!doctype html>
@@ -91,4 +92,9 @@ const ativo = (m: (typeof menu)[number]) =>
   .admin .selo-orcamento { background: #fdf0c4; color: #7a5a00; }
   .admin .selo-fechado { background: #e4f3df; color: #1f4d1c; }
   .admin .selo-perdido { background: #eee; color: #666; }
+  .admin .selo-enc-novo { background: var(--laranja); color: var(--vinho); }
+  .admin .selo-enc-confirmado { background: #dbe8f7; color: #1f4f8a; }
+  .admin .selo-enc-pronto { background: #e4f3df; color: #1f4d1c; }
+  .admin .selo-enc-entregue { background: #eee; color: #444; }
+  .admin .selo-enc-cancelado { background: #f6dede; color: #8a1f1f; }
 </style>

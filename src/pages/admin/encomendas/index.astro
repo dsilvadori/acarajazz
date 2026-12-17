@@ -1,0 +1,156 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { dataBR, linkWhatsapp, telefoneBR } from '../../../lib/admin';
+import { dataCurta, formatarReais } from '../../../data/encomendas';
+import {
+  STATUS_ENCOMENDA, ehStatusEncomenda, lerItens, listarEncomendas, mudarStatusEncomenda, somarProducao, type FiltrosEncomenda,
+} from '../../../lib/encomendas';
+
+// Botões rápidos da lista (confirmar, marcar pronto, entregue) sem abrir o pedido
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const id = Number(f.get('id'));
+  const status = String(f.get('status'));
+  if (Number.isInteger(id) && ehStatusEncomenda(status)) await mudarStatusEncomenda(id, status);
+  return Astro.redirect(`/admin/encomendas${new URL(Astro.request.url).search}`, 303);
+}
+
+const q = Astro.url.searchParams;
+const statusParam = q.get('status') ?? 'abertas';
+const status: FiltrosEncomenda['status'] = statusParam === 'abertas' ? 'abertas' : ehStatusEncomenda(statusParam) ? statusParam : undefined;
+const retiradaParam = q.get('retirada') ?? '';
+const retirada = /^\d{4}-\d{2}-\d{2}$/.test(retiradaParam) ? retiradaParam : undefined;
+const busca = (q.get('busca') ?? '').trim().slice(0, 80);
+
+const encomendas = await listarEncomendas({ status, retirada, busca: busca || undefined });
+
+// Agrupa por dia de retirada, na ordem da lista (que já vem por data)
+const porDia = new Map<string, typeof encomendas>();
+for (const e of encomendas) porDia.set(e.retirada, [...(porDia.get(e.retirada) ?? []), e]);
+
+// O que produzir: soma das encomendas da lista que não estão canceladas nem entregues
+const producao = somarProducao(encomendas.filter((e) => e.status !== 'cancelado' && e.status !== 'entregue'));
+const total = encomendas.filter((e) => e.status !== 'cancelado').reduce((s, e) => s + e.total, 0);
+
+const proximo: Partial<Record<keyof typeof STATUS_ENCOMENDA, { status: keyof typeof STATUS_ENCOMENDA; rotulo: string }>> = {
+  novo: { status: 'confirmado', rotulo: 'Confirmar' },
+  confirmado: { status: 'pronto', rotulo: 'Marcar pronto' },
+  pronto: { status: 'entregue', rotulo: 'Entregue' },
+};
+---
+
+<Admin titulo="Encomendas de fim de ano">
+  <form class="filtros painel" method="get">
+    <div class="campo">
+      <label for="f-busca">Buscar</label>
+      <input id="f-busca" name="busca" value={busca} placeholder="Nome, WhatsApp, código, item…" />
+    </div>
+    <div class="campo">
+      <label for="f-status">Status</label>
+      <select id="f-status" name="status">
+        <option value="abertas" selected={status === 'abertas'}>Em aberto (novo, confirmado, pronto)</option>
+        <option value="" selected={!status}>Todas</option>
+        {Object.entries(STATUS_ENCOMENDA).map(([v, t]) => <option value={v} selected={status === v}>{t}</option>)}
+      </select>
+    </div>
+    <div class="campo">
+      <label for="f-retirada">Dia da retirada</label>
+      <input id="f-retirada" name="retirada" type="date" value={retirada ?? ''} />
+    </div>
+    <div class="botoes">
+      <button class="botao botao-vinho" type="submit">Filtrar</button>
+      <a class="botao botao-contorno" href="/admin/encomendas">Limpar</a>
+    </div>
+  </form>
+
+  {encomendas.length === 0 ? (
+    <p class="painel vazio">Nenhuma encomenda com esses filtros. Os pedidos da página <a href="/encomendas-fim-de-ano" target="_blank">Encomendas de Fim de Ano</a> aparecem aqui.</p>
+  ) : (
+    <>
+      <section class="painel producao">
+        <h2>Para produzir</h2>
+        <p class="nota">
+          Soma das encomendas da lista abaixo que ainda não foram entregues nem canceladas
+          {retirada && ` para ${dataCurta(retirada)}`}. Use o filtro de dia para ver a produção de cada data.
+        </p>
+        {producao.length ? (
+          <ul class="lista-producao">
+            {producao.map((p) => <li><strong>{p.quantidade}</strong> {p.nome}</li>)}
+          </ul>
+        ) : <p class="nota">Nada a produzir.</p>}
+        <p class="valor">{encomendas.length} {encomendas.length === 1 ? 'encomenda' : 'encomendas'} · {formatarReais(total)} (sem as canceladas)</p>
+      </section>
+
+      {[...porDia].map(([dia, lista]) => (
+        <section class="dia">
+          <h2>Retirada {dataCurta(dia)} <span>· {lista.length} {lista.length === 1 ? 'encomenda' : 'encomendas'}</span></h2>
+          <ul class="cartoes">
+            {lista.map((e) => (
+              <li class={`cartao status-${e.status}`}>
+                <a class="topo-cartao" href={`/admin/encomendas/${e.id}`}>
+                  <span class="cod">{e.codigo}</span>
+                  <span class="nome">{e.nome}</span>
+                  <span class={`selo selo-enc-${e.status}`}>{STATUS_ENCOMENDA[e.status]}</span>
+                </a>
+                <ul class="itens">
+                  {lerItens(e).map((l) => <li>{l.quantidade} {l.nome}</li>)}
+                </ul>
+                {e.observacoes && <p class="obs">“{e.observacoes}”</p>}
+                <div class="rodape-cartao">
+                  <span class="total">{formatarReais(e.total)} {e.pago ? <b class="pago">pago</b> : <b class="a-pagar">a pagar</b>}</span>
+                  <a class="whats" href={linkWhatsapp(e.whatsapp, e.nome)} target="_blank" rel="noopener">{telefoneBR(e.whatsapp)}</a>
+                  {proximo[e.status] && (
+                    <form method="post">
+                      <input type="hidden" name="id" value={e.id} />
+                      <input type="hidden" name="status" value={proximo[e.status]!.status} />
+                      <button class="botao botao-vinho" type="submit">{proximo[e.status]!.rotulo}</button>
+                    </form>
+                  )}
+                </div>
+                <p class="quando">Recebido {dataBR(e.criado_em)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )}
+</Admin>
+
+<style>
+  .filtros { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; margin-bottom: 16px; }
+  .campo { display: grid; gap: 4px; }
+  .botoes { display: flex; gap: 8px; }
+  .vazio a { color: var(--laranja-forte); font-weight: 700; }
+
+  .producao { margin-bottom: 18px; border-left: 6px solid var(--laranja); }
+  .nota { font-size: 0.88rem; color: var(--texto-suave); margin-top: 4px; }
+  .lista-producao { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .lista-producao li { padding: 8px 12px; border-radius: 10px; background: var(--creme); }
+  .lista-producao strong { font-family: var(--fonte-titulo); font-size: 1.2rem; color: var(--vinho); margin-right: 4px; }
+  .valor { margin-top: 12px; font-weight: 800; color: var(--vinho); }
+
+  .dia { margin-top: 22px; }
+  .dia h2 span { font-family: var(--fonte-texto); font-size: 0.95rem; font-weight: 600; color: var(--texto-suave); }
+  .cartoes { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .cartao { display: grid; gap: 8px; align-content: start; background: #fff; border-radius: 16px; padding: 14px 16px; box-shadow: 0 6px 20px -14px rgb(86 0 0 / 0.4); border-left: 6px solid var(--creme-2); }
+  .cartao.status-novo { border-left-color: var(--laranja); }
+  .cartao.status-confirmado { border-left-color: var(--fita-azul); }
+  .cartao.status-pronto { border-left-color: var(--verde); }
+  .cartao.status-cancelado { opacity: 0.6; }
+  .topo-cartao { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-decoration: none; color: var(--texto); }
+  .topo-cartao:hover .nome { text-decoration: underline; }
+  .cod { font-size: 0.8rem; font-weight: 800; color: var(--laranja-forte); }
+  .nome { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .itens { list-style: none; padding: 0; margin: 0; font-size: 0.95rem; }
+  .itens li { padding: 2px 0; border-bottom: 1px dashed var(--creme-2); }
+  .obs { font-size: 0.9rem; color: var(--texto-suave); font-style: italic; }
+  .rodape-cartao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .total { font-weight: 800; color: var(--vinho); }
+  .pago, .a-pagar { font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; margin-left: 4px; }
+  .pago { background: #e4f3df; color: #1f4d1c; }
+  .a-pagar { background: #fdf0c4; color: #7a5a00; }
+  .whats { font-size: 0.9rem; color: var(--verde); font-weight: 700; }
+  .rodape-cartao form { margin-left: auto; }
+  .quando { font-size: 0.8rem; color: var(--texto-suave); }
+</style>

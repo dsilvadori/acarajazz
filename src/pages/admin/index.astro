@@ -1,10 +1,13 @@
 ---
 import Admin from '../../layouts/Admin.astro';
 import { dataBR, listarLeads, resumo, STATUS, TIPOS } from '../../lib/admin';
+import { contarEncomendas } from '../../lib/encomendas';
+import { formatarReais } from '../../data/encomendas';
 
-const [r, recentes] = await Promise.all([resumo(), listarLeads({}, 8)]);
+const [r, recentes, enc] = await Promise.all([resumo(), listarLeads({}, 8), contarEncomendas()]);
 
 const cartoes = [
+  { valor: enc.novas, rotulo: 'Encomendas novas', nota: `${enc.abertas} em aberto · ${formatarReais(enc.valorAberto)}`, href: '/admin/encomendas?status=novo', destaque: enc.novas > 0 },
   { valor: r.eventosNovos, rotulo: 'Pedidos de evento novos', nota: 'aguardando primeiro contato', href: '/admin/contatos?tipo=evento&status=novo', destaque: r.eventosNovos > 0 },
   { valor: r.eventosAbertos, rotulo: 'Eventos em andamento', nota: 'novos, em contato ou com orçamento', href: '/admin/contatos?tipo=evento' },
   { valor: r.eventosFechados, rotulo: 'Eventos fechados', nota: `de ${r.eventosTotal} pedidos no total`, href: '/admin/contatos?tipo=evento&status=fechado' },

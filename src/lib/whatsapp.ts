@@ -14,3 +14,6 @@ export const foraDoBrasil = (request: Request) => {
   const pais = (request as Request & { cf?: { country?: string } }).cf?.country;
   return pais !== undefined && pais !== 'BR';
 };
+
+/** Link do /whatsapp com a mensagem já escrita. */
+export const whatsappComTexto = (texto: string) => `${WHATSAPP.link}?t=${encodeURIComponent(texto)}`;

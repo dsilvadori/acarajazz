@@ -4,6 +4,7 @@
  * - Fora do Brasil: página avisando que o atendimento pelo WhatsApp é só no Brasil.
  * - No Brasil: verificação de robô do Turnstile (quase sempre invisível) e então
  *   redireciona para o wa.me. O token é conferido no servidor (POST) antes de liberar o número.
+ * - `?t=texto` abre a conversa com a mensagem já escrita (ex.: pedido das encomendas de fim de ano).
  */
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
@@ -63,13 +64,17 @@ You can reach us on Instagram at <a href="${INSTAGRAM}" rel="noopener">@o_acaraj
     403,
   );
 
-const paginaVerificacao = (erro = '') =>
+/** Mensagem pronta, vinda de ?t= (GET) ou do campo t (POST). */
+const lerTexto = (valor: unknown) => (typeof valor === 'string' ? valor.trim().slice(0, 3000) : '');
+
+const paginaVerificacao = (texto = '', erro = '') =>
   pagina(
     'Abrindo o WhatsApp',
     `<h1>Abrindo o WhatsApp…</h1>
 <p>Só uma verificação rápida de segurança e a conversa com o Acarajazz abre em seguida.</p>
 ${erro ? `<p class="erro" role="alert">${erro}</p>` : ''}
 <form method="post" action="${WHATSAPP.link}" id="f">
+  ${texto ? `<input type="hidden" name="t" value="${escapar(texto)}">` : ''}
   <div class="cf-turnstile" data-sitekey="${escapar(env.TURNSTILE_SITE_KEY ?? '')}" data-action="whatsapp"
     data-language="pt-br" data-theme="light" data-callback="ajAprovado" data-refresh-expired="auto"></div>
   <noscript><p class="erro">Ative o JavaScript para continuar.</p></noscript>
@@ -84,24 +89,29 @@ ${erro ? `<p class="erro" role="alert">${erro}</p>` : ''}
     '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>',
   );
 
-const abrir = () =>
+const abrir = (texto = '') =>
   new Response(null, {
     status: 303,
-    headers: { location: `https://wa.me/${WHATSAPP.numero}`, 'cache-control': 'no-store' },
+    headers: {
+      location: `https://wa.me/${WHATSAPP.numero}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`,
+      'cache-control': 'no-store',
+    },
   });
 
 const verificacaoLigada = () => Boolean(env.TURNSTILE_SITE_KEY);
 
-export const GET: APIRoute = ({ request }) => {
+export const GET: APIRoute = ({ request, url }) => {
   if (foraDoBrasil(request)) return paginaForaDoBrasil();
-  return verificacaoLigada() ? paginaVerificacao() : abrir();
+  const texto = lerTexto(url.searchParams.get('t'));
+  return verificacaoLigada() ? paginaVerificacao(texto) : abrir(texto);
 };
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (foraDoBrasil(request)) return paginaForaDoBrasil();
-  if (!verificacaoLigada()) return abrir();
   const form = await request.formData().catch(() => null);
+  const texto = lerTexto(form?.get('t'));
+  if (!verificacaoLigada()) return abrir(texto);
   const token = form?.get('cf-turnstile-response');
   const humano = await verificarTurnstile(typeof token === 'string' && token ? token : null, clientAddress ?? null);
-  return humano ? abrir() : paginaVerificacao('Não conseguimos confirmar a verificação. Tente de novo.');
+  return humano ? abrir(texto) : paginaVerificacao(texto, 'Não conseguimos confirmar a verificação. Tente de novo.');
 };

@@ -3,6 +3,7 @@ import type { APIRoute } from 'astro';
 /** Páginas públicas do site (o painel, a API e as prévias do jogo ficam de fora). */
 const PAGINAS = [
   { caminho: '/', frequencia: 'weekly', prioridade: '1.0' },
+  { caminho: '/encomendas-fim-de-ano', frequencia: 'weekly', prioridade: '0.9' },
   { caminho: '/acarabet', frequencia: 'monthly', prioridade: '0.8' },
   { caminho: '/acaraje-alem-da-receita', frequencia: 'monthly', prioridade: '0.8' },
   { caminho: '/politica-de-privacidade', frequencia: 'yearly', prioridade: '0.2' },

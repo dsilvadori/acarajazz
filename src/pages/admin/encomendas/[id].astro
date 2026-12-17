@@ -1,0 +1,135 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { dataBR, linkWhatsapp, telefoneBR } from '../../../lib/admin';
+import { dataCurta, formatarReais } from '../../../data/encomendas';
+import {
+  STATUS_ENCOMENDA, atualizarEncomenda, buscarEncomenda, ehStatusEncomenda, excluirEncomenda, lerItens,
+} from '../../../lib/encomendas';
+
+const id = Number(Astro.params.id);
+if (!Number.isInteger(id)) return Astro.redirect('/admin/encomendas');
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const acao = String(f.get('acao'));
+  const atual = await buscarEncomenda(id);
+  if (atual && acao === 'excluir' && f.get('confirmar') === 'sim') {
+    await excluirEncomenda(id);
+    return Astro.redirect('/admin/encomendas', 303);
+  }
+  if (atual && acao === 'salvar') {
+    const status = String(f.get('status'));
+    const retirada = String(f.get('retirada'));
+    await atualizarEncomenda(id, {
+      status: ehStatusEncomenda(status) ? status : atual.status,
+      pago: f.get('pago') === 'on',
+      retirada: /^\d{4}-\d{2}-\d{2}$/.test(retirada) ? retirada : atual.retirada,
+      notas: String(f.get('notas') ?? '').slice(0, 5000),
+    });
+    return Astro.redirect(`/admin/encomendas/${id}?salvo=1`, 303);
+  }
+  return Astro.redirect(`/admin/encomendas/${id}`, 303);
+}
+
+const e = await buscarEncomenda(id);
+if (!e) return Astro.redirect('/admin/encomendas');
+const itens = lerItens(e);
+const salvo = Astro.url.searchParams.has('salvo');
+---
+
+<Admin titulo={`${e.codigo} · ${e.nome}`}>
+  <p class="voltar"><a href="/admin/encomendas">← Encomendas</a></p>
+  {salvo && <p class="aviso-ok" role="status">Alterações salvas.</p>}
+
+  <div class="grade">
+    <section class="painel">
+      <p class="meta">
+        <span class={`selo selo-enc-${e.status}`}>{STATUS_ENCOMENDA[e.status]}</span>
+        · recebido em {dataBR(e.criado_em)}
+      </p>
+      <p class="retirada">Retirada <strong>{dataCurta(e.retirada)}</strong></p>
+      <div class="acoes">
+        <a class="botao botao-vinho" href={linkWhatsapp(e.whatsapp, e.nome)} target="_blank" rel="noopener">WhatsApp {telefoneBR(e.whatsapp)}</a>
+        <button class="botao botao-contorno" type="button" onclick="print()">Imprimir</button>
+      </div>
+
+      <table>
+        <thead><tr><th>Item</th><th>Qtd.</th><th class="num">Valor</th></tr></thead>
+        <tbody>
+          {itens.map((l) => (
+            <tr><td>{l.nome}</td><td>{l.quantidade.replace('×', '')}</td><td class="num">{formatarReais(l.subtotal)}</td></tr>
+          ))}
+        </tbody>
+        <tfoot><tr><th colspan="2">Total</th><th class="num">{formatarReais(e.total)}</th></tr></tfoot>
+      </table>
+
+      <dl>
+        <dt>Observações do cliente</dt><dd>{e.observacoes ?? '—'}</dd>
+        <dt>Origem</dt><dd class="origem">{e.origem ?? '—'}</dd>
+      </dl>
+      <p class="aviso-preco">Valores calculados pelo site com os preços do cardápio no momento do pedido.</p>
+    </section>
+
+    <section class="painel">
+      <h2>Acompanhamento</h2>
+      <form method="post" class="form">
+        <input type="hidden" name="acao" value="salvar" />
+        <label for="status">Status</label>
+        <select id="status" name="status">
+          {Object.entries(STATUS_ENCOMENDA).map(([v, t]) => <option value={v} selected={v === e.status}>{t}</option>)}
+        </select>
+        <label for="retirada">Dia da retirada</label>
+        <input id="retirada" name="retirada" type="date" value={e.retirada} required />
+        <label class="check"><input type="checkbox" name="pago" checked={!!e.pago} /> Pagamento recebido</label>
+        <label for="notas">Anotações da equipe</label>
+        <textarea id="notas" name="notas" rows="6" placeholder="Ex.: confirmado no WhatsApp, retira às 15h, Pix recebido…">{e.notas ?? ''}</textarea>
+        <button class="botao botao-vinho" type="submit">Salvar</button>
+        <p class="atualizado">Última atualização: {dataBR(e.atualizado_em)}</p>
+      </form>
+
+      <details class="excluir">
+        <summary>Excluir esta encomenda</summary>
+        <p>Para pedidos de teste, duplicados ou quando o cliente pedir para apagar os dados (LGPD). Para desistências, prefira o status Cancelado. Não dá para desfazer.</p>
+        <form method="post">
+          <input type="hidden" name="acao" value="excluir" />
+          <label class="check"><input type="checkbox" name="confirmar" value="sim" required /> Confirmo a exclusão</label>
+          <button class="botao botao-perigo" type="submit">Excluir definitivamente</button>
+        </form>
+      </details>
+    </section>
+  </div>
+</Admin>
+
+<style>
+  .voltar { margin: -8px 0 14px; }
+  .voltar a { color: var(--laranja-forte); font-weight: 700; }
+  .grade { display: grid; gap: 16px; align-items: start; }
+  @media (min-width: 900px) { .grade { grid-template-columns: 1.2fr 1fr; } }
+  .meta { color: var(--texto-suave); font-size: 0.9rem; }
+  .retirada { margin-top: 8px; font-size: 1.2rem; }
+  .retirada strong { color: var(--vinho); }
+  .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--creme-2); }
+  thead th { font-size: 0.8rem; text-transform: uppercase; color: var(--texto-suave); }
+  tfoot th { font-size: 1.15rem; color: var(--vinho); border-bottom: 0; }
+  .num { text-align: right; white-space: nowrap; }
+  dl { display: grid; gap: 4px; margin: 0; }
+  dt { font-weight: 800; color: var(--vinho); margin-top: 6px; }
+  dd { margin: 0; white-space: pre-wrap; }
+  .origem { font-size: 0.85rem; color: var(--texto-suave); word-break: break-all; }
+  .aviso-preco { margin-top: 12px; font-size: 0.8rem; color: var(--texto-suave); }
+  .form { display: grid; gap: 8px; margin-top: 10px; }
+  .form .botao { justify-self: start; margin-top: 4px; }
+  .check { display: flex; gap: 8px; align-items: center; }
+  .atualizado { font-size: 0.85rem; color: var(--texto-suave); }
+  .excluir { margin-top: 18px; border-top: 1px solid var(--creme-2); padding-top: 12px; }
+  .excluir summary { cursor: pointer; color: var(--fita-vermelha); font-weight: 700; }
+  .excluir p { font-size: 0.9rem; color: var(--texto-suave); margin: 8px 0; }
+  .excluir form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+  @media print {
+    :global(.admin .topo), .voltar, .acoes, .grade > section:last-child, :global(.aviso-ok) { display: none !important; }
+    .grade { grid-template-columns: 1fr; }
+  }
+</style>
